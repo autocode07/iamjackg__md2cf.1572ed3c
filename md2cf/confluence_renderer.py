@@ -61,6 +61,26 @@ class ConfluenceTag(object):
 
 
 class ConfluenceRenderer(mistune.Renderer):
+
+    def parameter(self, name, value):
+        parameter_tag = ConfluenceTag("parameter", attrib={"name": name})
+        parameter_tag.text = value
+        return parameter_tag
+
+    def text(self, text):
+        if self.remove_text_newlines:
+            text = text.replace("\n", " ")
+
+        return super().text(text)
+
+    def block_code(self, code, lang=None):
+        root_element = self.structured_macro("code")
+        if lang is not None:
+            lang_parameter = self.parameter(name="language", value=lang)
+            root_element.append(lang_parameter)
+        root_element.append(self.parameter(name="linenumbers", value="true"))
+        root_element.append(self.plain_text_body(code))
+        return root_element.render()
     def __init__(
         self,
         strip_header=False,
@@ -76,10 +96,38 @@ class ConfluenceRenderer(mistune.Renderer):
         self.enable_relative_links = enable_relative_links
         self.relative_links: List[RelativeLink] = list()
 
+    def plain_text_body(self, text):
+        body_tag = ConfluenceTag("plain-text-body", cdata=True)
+        body_tag.text = text
+        return body_tag
+
+    def image(self, src, title, text):
+        attributes = {"alt": text}
+        if title:
+            attributes["title"] = title
+
+        root_element = ConfluenceTag(name="image", attrib=attributes)
+        parsed_source = urlparse(src)
+        if not parsed_source.netloc:
+            # Local file, requires upload
+            basename = Path(src).name
+            url_tag = ConfluenceTag(
+                "attachment", attrib={"filename": basename}, namespace="ri"
+            )
+            self.attachments.append(src)
+        else:
+            url_tag = ConfluenceTag("url", attrib={"value": src}, namespace="ri")
+        root_element.append(url_tag)
+
+        return root_element.render()
+
     def reinit(self):
         self.attachments = list()
         self.relative_links = list()
         self.title = None
+
+    def structured_macro(self, name):
+        return ConfluenceTag("structured-macro", attrib={"name": name})
 
     def header(self, text, level, raw=None):
         if self.title is None and level == 1:
@@ -89,19 +137,6 @@ class ConfluenceRenderer(mistune.Renderer):
                 return ""
 
         return super(ConfluenceRenderer, self).header(text, level, raw=raw)
-
-    def structured_macro(self, name):
-        return ConfluenceTag("structured-macro", attrib={"name": name})
-
-    def parameter(self, name, value):
-        parameter_tag = ConfluenceTag("parameter", attrib={"name": name})
-        parameter_tag.text = value
-        return parameter_tag
-
-    def plain_text_body(self, text):
-        body_tag = ConfluenceTag("plain-text-body", cdata=True)
-        body_tag.text = text
-        return body_tag
 
     def link(self, link, title, text):
         parsed_link = urlparse(link)
@@ -125,38 +160,3 @@ class ConfluenceRenderer(mistune.Renderer):
             )
             link = replacement_link
         return super(ConfluenceRenderer, self).link(link, title, text)
-
-    def text(self, text):
-        if self.remove_text_newlines:
-            text = text.replace("\n", " ")
-
-        return super().text(text)
-
-    def block_code(self, code, lang=None):
-        root_element = self.structured_macro("code")
-        if lang is not None:
-            lang_parameter = self.parameter(name="language", value=lang)
-            root_element.append(lang_parameter)
-        root_element.append(self.parameter(name="linenumbers", value="true"))
-        root_element.append(self.plain_text_body(code))
-        return root_element.render()
-
-    def image(self, src, title, text):
-        attributes = {"alt": text}
-        if title:
-            attributes["title"] = title
-
-        root_element = ConfluenceTag(name="image", attrib=attributes)
-        parsed_source = urlparse(src)
-        if not parsed_source.netloc:
-            # Local file, requires upload
-            basename = Path(src).name
-            url_tag = ConfluenceTag(
-                "attachment", attrib={"filename": basename}, namespace="ri"
-            )
-            self.attachments.append(src)
-        else:
-            url_tag = ConfluenceTag("url", attrib={"value": src}, namespace="ri")
-        root_element.append(url_tag)
-
-        return root_element.render()
