@@ -60,7 +60,7 @@ class ConfluenceTag(object):
         self.children.append(child)
 
 
-class ConfluenceRenderer(mistune.Renderer):
+class ConfluenceRenderer():
     def __init__(
         self,
         strip_header=False,
